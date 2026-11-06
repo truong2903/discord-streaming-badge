@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Discord Streaming Badge Farmer Pro - Mở Khóa Huy Hiệu Go Live</title>
+
+    <!-- Meta Tags -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Discord Streaming Badge Pro">
+    <meta property="og:title" content="🔴 Cày Huy Hiệu Streaming & Go Live Discord (0% CPU)">
+    <meta property="og:description" content="Công cụ cày giờ chia sẻ màn hình tự động, mở khóa 10 cấp bậc huy hiệu Streaming trên Discord an toàn 100%, 0% CPU, không cần Token.">
+    <meta name="theme-color" content="#ED4245">
+
+    <style>
+        :root {
+            --bg-primary: #1e1f22;
+            --bg-secondary: #2b2d31;
+            --bg-tertiary: #313338;
+            --bg-card: #232428;
+            --blurple: #5865F2;
+            --red-live: #ED4245;
+            --green: #57F287;
+            --yellow: #FEE75C;
+            --purple: #9b59b6;
+            --text-normal: #dbdee1;
+            --text-muted: #949ba4;
+            --text-heading: #ffffff;
+            --border-color: #383a40;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-primary);
+            color: var(--text-normal);
+            min-height: 100vh;
+            padding: 32px 16px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            max-width: 820px;
+            width: 100%;
+        }
+
+        /* Header */
+        .hero {
+            background: linear-gradient(145deg, #2b2d31 0%, #1e1f22 100%);
+            border-radius: 20px;
+            padding: 36px 28px;
+            text-align: center;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
+            margin-bottom: 24px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .hero::before {
+            content: '';
+            position: absolute;
+            top: -60px;
+            right: -60px;
+            width: 180px;
+            height: 180px;
+            background: radial-gradient(circle, rgba(237, 66, 69, 0.25) 0%, transparent 70%);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        .pill-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(237, 66, 69, 0.15);
+            color: var(--red-live);
+            padding: 6px 16px;
+            border-radius: 30px;
+            font-size: 13px;
+            font-weight: 700;
+            margin-bottom: 14px;
+            border: 1px solid rgba(237, 66, 69, 0.35);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .live-dot {
+            width: 10px;
+            height: 10px;
+            background-color: var(--red-live);
+            border-radius: 50%;
+            display: inline-block;
+            box-shadow: 0 0 10px var(--red-live);
+            animation: pulse-dot 1.4s infinite ease-in-out;
+        }
+
+        @keyframes pulse-dot {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.3); opacity: 0.6; }
+        }
+
+        h1 {
+            color: var(--text-heading);
+            font-size: 30px;
+            font-weight: 800;
+            margin-bottom: 12px;
+            letter-spacing: -0.5px;
+        }
+
+        p.subtitle {
+            color: var(--text-muted);
+            font-size: 15px;
+            line-height: 1.6;
+            max-width: 650px;
+            margin: 0 auto 20px;
+        }
+
+        .feature-tags {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .tag {
+            background-color: var(--bg-tertiary);
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-normal);
+            border: 1px solid var(--border-color);
+        }
+
+        /* Card Section */
+        .card {
+            background-color: var(--bg-secondary);
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 24px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 18px;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 12px;
+        }
+
+        .card-title {
+            color: var(--text-heading);
+            font-size: 18px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        /* 10 Tiers Grid */
+        .tier-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+            gap: 12px;
+            margin-top: 14px;
+        }
+
+        .tier-item {
+            background-color: var(--bg-card);
+            border-radius: 12px;
+            padding: 14px 10px;
+            text-align: center;
+            border: 1px solid #32353b;
+            transition: transform 0.2s, border-color 0.2s;
+        }
+
+        .tier-item:hover {
+            transform: translateY(-2px);
+            border-color: var(--blurple);
+        }
+
+        .tier-item.active {
+            border-color: var(--red-live);
+            background: rgba(237, 66, 69, 0.08);
+        }
+
+        .tier-icon {
+            font-size: 26px;
+            margin-bottom: 6px;
+        }
+
+        .tier-name {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--text-heading);
+            margin-bottom: 4px;
+        }
+
+        .tier-hours {
+            font-size: 12px;
+            color: var(--yellow);
+            font-weight: 600;
+        }
+
+        /* Calculator */
+        .calc-row {
+            display: flex;
+            gap: 16px;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+        }
+
+        .calc-field {
+            flex: 1;
+            min-width: 220px;
+        }
+
+        label {
+            display: block;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-muted);
+            margin-bottom: 8px;
+        }
+
+        input[type="number"], select {
+            width: 100%;
+            padding: 10px 14px;
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: #ffffff;
+            font-size: 15px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        input[type="number"]:focus, select:focus {
+            border-color: var(--blurple);
+        }
+
+        .calc-result {
+            background-color: var(--bg-tertiary);
+            border-radius: 12px;
+            padding: 18px;
+            margin-top: 14px;
+            border-left: 4px solid var(--blurple);
+        }
+
+        .calc-stat {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        .calc-stat:last-child {
+            margin-bottom: 0;
+        }
+
+        .calc-val {
+            font-weight: 700;
+            color: var(--text-heading);
+        }
+
+        .progress-bar-wrap {
+            height: 10px;
+            background-color: #1e1f22;
+            border-radius: 5px;
+            margin: 12px 0 6px;
+            overflow: hidden;
+        }
+
+        .progress-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--blurple), var(--red-live));
+            width: 0%;
+            transition: width 0.4s ease-in-out;
+        }
+
+        /* Steps Guide */
+        .step-list {
+            list-style: none;
+        }
+
+        .step-item {
+            display: flex;
+            gap: 16px;
+            margin-bottom: 18px;
+        }
+
+        .step-number {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: rgba(88, 101, 242, 0.2);
+            color: var(--blurple);
+            border: 1px solid var(--blurple);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 14px;
+            flex-shrink: 0;
+        }
+
+        .step-content h4 {
+            color: var(--text-heading);
+            font-size: 15px;
+            margin-bottom: 4px;
+        }
+
+        .step-content p {
+            color: var(--text-muted);
+            font-size: 13.5px;
+            line-height: 1.5;
+        }
+
+        /* Code Block */
+        .code-box {
+            position: relative;
+            background-color: #18191c;
+            border-radius: 8px;
+            padding: 14px;
+            margin-top: 10px;
+            border: 1px solid var(--border-color);
+        }
+
+        .code-box pre {
+            font-family: Consolas, Monaco, "Courier New", monospace;
+            font-size: 12.5px;
+            color: #40a9ff;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+
+        .btn-copy {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background-color: var(--blurple);
+            color: #ffffff;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+
+        .btn-copy:hover {
+            opacity: 0.9;
+        }
+
+        /* Warning Callout */
+        .callout-warn {
+            background: rgba(254, 231, 92, 0.1);
+            border-left: 4px solid var(--yellow);
+            border-radius: 8px;
+            padding: 14px;
+            margin-top: 14px;
+            font-size: 13.5px;
+            line-height: 1.5;
+        }
+
+        .callout-warn strong {
+            color: var(--yellow);
+        }
+
+        footer {
+            text-align: center;
+            font-size: 13px;
+            color: var(--text-muted);
+            margin-top: 24px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+
+    <!-- Hero Banner -->
+    <div class="hero">
+        <div class="pill-badge">
+            <span class="live-dot"></span> Discord Streaming Badge
+        </div>
+        <h1>Huy Hiệu Streaming & Go Live</h1>
+        <p class="subtitle">
+            Huy hiệu hồ sơ Discord ghi nhận tổng thời gian chia sẻ màn hình.
+            Công cụ hỗ trợ cày giờ an toàn 100%, 0.00% CPU, không cần Token hay mật khẩu.
+        </p>
+        <div class="feature-tags">
+            <span class="tag">🛡️ An Toàn 100% (No Token)</span>
+            <span class="tag">⚡ 0.00% CPU Overhead</span>
+            <span class="tag">🎯 10 Cấp Bậc (1h - 5000h)</span>
+            <span class="tag">👥 Hỗ Trợ Nick Phụ 24/7</span>
+        </div>
+    </div>
+
+    <!-- 10 Tiers Showcase -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">🏆 10 Cấp Bậc Của Huy Hiệu Streaming</h2>
+            <span style="font-size: 12px; color: var(--text-muted);">Tự động tiến hóa theo giờ</span>
+        </div>
+        <p style="font-size: 13.5px; color: var(--text-muted); margin-bottom: 12px;">
+            Khi bạn tích lũy đủ các mốc giờ, biểu tượng huy hiệu trên trang cá nhân Discord sẽ tự động đổi màu và nâng cấp sang diện mạo mới:
+        </p>
+        <div class="tier-grid">
+            <div class="tier-item active">
+                <div class="tier-icon">🥉</div>
+                <div class="tier-name">Tier 1: Newcomer</div>
+                <div class="tier-hours">1 giờ (Mở khóa)</div>
+            </div>
+            <div class="tier-item">
+                <div class="tier-icon">🥈</div>
+                <div class="tier-name">Tier 2: Fledgling</div>
+                <div class="tier-hours">5 giờ</div>
+            </div>
+            <div class="tier-item">
+                <div class="tier-icon">🥇</div>
+                <div class="tier-name">Tier 3: Breakout</div>
+                <div class="tier-hours">20 giờ</div>
+            </div>
+            <div class="tier-item">
+                <div class="tier-icon">💎</div>
+                <div class="tier-name">Tier 4: Standout</div>
+                <div class="tier-hours">75 giờ</div>
+            </div>
+            <div class="tier-item">
+                <div class="tier-icon">🔮</div>
+                <div class="tier-name">Tier 5: Trendsetter</div>
+                <div class="tier-hours">150 giờ</div>
+            </div>
+            <div class="tier-item">
+                <div class="tier-icon">⚔️</div>
+                <div class="tier-name">Tier 6: Broadcaster</div>
+                <div class="tier-hours">300 giờ</div>
+            </div>
+            <div class="tier-item">
+                <div class="tier-icon">👑</div>
+                <div class="tier-name">Tier 7: Master</div>
+                <div class="tier-hours">600 giờ</div>
+            </div>
+            <div class="tier-item">
+                <div class="tier-icon">🪐</div>
+                <div class="tier-name">Tier 8: Grandmaster</div>
+                <div class="tier-hours">1.200 giờ</div>
+            </div>
+            <div class="tier-item">
+                <div class="tier-icon">🌌</div>
+                <div class="tier-name">Tier 9: Legendary</div>
+                <div class="tier-hours">2.500 giờ</div>
+            </div>
+            <div class="tier-item">
+                <div class="tier-icon">🌟</div>
+                <div class="tier-name">Tier 10: Mythic</div>
+                <div class="tier-hours">5.000 giờ (Max)</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Calculator -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">🧮 Máy Tính Tiến Trình & Dự Đoán Thời Gian</h2>
+        </div>
+        <div class="calc-row">
+            <div class="calc-field">
+                <label for="inputHours">Số giờ bạn hiện có trên Discord:</label>
+                <input type="number" id="inputHours" min="0" max="5000" step="0.5" value="0">
+            </div>
+            <div class="calc-field">
+                <label for="speedSelect">Chế độ treo máy:</label>
+                <select id="speedSelect">
+                    <option value="24">Treo 24/7 (Cắm máy liên tục)</option>
+                    <option value="12">Treo 12 tiếng / ngày</option>
+                    <option value="8">Treo 8 tiếng / ngày (Giờ hành chính)</option>
+                    <option value="4">Treo 4 tiếng / ngày</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="calc-result" id="calcResult">
+            <div class="calc-stat">
+                <span>Cấp bậc hiện tại:</span>
+                <span class="calc-val" id="currTierTxt">⚪ Chưa có huy hiệu (< 1 giờ)</span>
+            </div>
+            <div class="calc-stat">
+                <span>Mốc tiếp theo cần đạt:</span>
+                <span class="calc-val" id="nextTierTxt">🥉 Tier 1: Newcomer (1 giờ)</span>
+            </div>
+            <div class="calc-stat">
+                <span>Số giờ còn thiếu:</span>
+                <span class="calc-val" id="remainingHoursTxt" style="color: var(--yellow);">1.00 giờ</span>
+            </div>
+            <div class="calc-stat">
+                <span>Dự kiến hoàn thành mốc tiếp theo:</span>
+                <span class="calc-val" id="etaTxt" style="color: var(--green);">Khoảng 1 giờ nữa</span>
+            </div>
+
+            <div class="progress-bar-wrap">
+                <div class="progress-bar-fill" id="progressBar"></div>
+            </div>
+            <div style="display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted);">
+                <span id="pctTxt">0%</span>
+                <span id="targetTxt">Mục tiêu: 1h</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Checklist & Rules -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">⚠️ 2 Điều Kiện Sống Còn Để Được Discord Tính Giờ</h2>
+        </div>
+        <ul class="step-list">
+            <li class="step-item">
+                <div class="step-number">1</div>
+                <div class="step-content">
+                    <h4>Bật thiết lập cá nhân hóa dữ liệu Discord</h4>
+                    <p>
+                        Vào <strong>Cài đặt người dùng (⚙️)</strong> &gt; <strong>Dữ liệu & Quyền riêng tư (Data & Privacy)</strong> &gt; 
+                        <span style="color: var(--green); font-weight: 700;">BẬT</span> <strong>"Sử dụng dữ liệu để cá nhân hóa trải nghiệm Discord"</strong> 
+                        (<em>Use data to personalize my Discord experience</em>). Nếu tắt tùy chọn này, máy chủ Discord sẽ bỏ qua toàn bộ số giờ của bạn!
+                    </p>
+                </div>
+            </li>
+            <li class="step-item">
+                <div class="step-number">2</div>
+                <div class="step-content">
+                    <h4>Phải có ít nhất 1 người xem (Viewer) trong kênh thoại</h4>
+                    <p>
+                        Discord quy định: <strong>Stream trong phòng thoại trống sẽ KHÔNG được tính giờ!</strong> 
+                        Bạn chỉ cần mở thêm 1 tài khoản phụ (Alt Account) trên điện thoại hoặc trình duyệt ẩn danh vào ngồi cùng phòng thoại. 
+                        Người xem có thể Tắt mic (Mute) và Tắt tai nghe (Deafen) hoàn toàn, vẫn được tính 100%!
+                    </p>
+                </div>
+            </li>
+        </ul>
+
+        <div class="callout-warn">
+            <strong>💡 Mẹo:</strong> Dùng file <code>run.bat</code> để bật cửa sổ stream siêu nhẹ 0% CPU. Bạn có thể thu nhỏ cửa sổ xuống Taskbar và thoải mái chơi game, lướt web hay làm việc mà không lo lag máy hay tốn điện!
+        </div>
+    </div>
+
+    <!-- Viewer Helper Code -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">👥 Script Giữ Tài Khoản Phụ 24/7 (Viewer Helper)</h2>
+            <span style="font-size: 12px; color: var(--green);">Chống Idle Disconnect</span>
+        </div>
+        <p style="font-size: 13.5px; color: var(--text-muted); margin-bottom: 8px;">
+            Dán đoạn mã dưới đây vào Console (F12) trên trình duyệt ẩn danh của tài khoản phụ để chống Discord tự văng khỏi phòng thoại:
+        </p>
+        <div class="code-box">
+            <button class="btn-copy" onclick="copyViewerCode()">Sao Chép</button>
+            <pre id="viewerCodeText">setInterval(() => {
+    window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+}, 30000);
+console.log("%c[VIEWER HELPER] Đã kích hoạt chế độ chống AFK 24/7!", "color: #57F287; font-weight: bold;");</pre>
+        </div>
+    </div>
+
+    <footer>
+        <p>Discord Streaming Badge Farmer Pro • Xây dựng cho cộng đồng Discord</p>
+    </footer>
+
+</div>
+
+<script>
+    const MILESTONES = [
+        { hours: 1, name: "Tier 1: Newcomer (Khởi đầu)", icon: "🥉" },
+        { hours: 5, name: "Tier 2: Fledgling (Tập sự)", icon: "🥈" },
+        { hours: 20, name: "Tier 3: Breakout (Bứt phá)", icon: "🥇" },
+        { hours: 75, name: "Tier 4: Standout (Nổi bật)", icon: "💎" },
+        { hours: 150, name: "Tier 5: Trendsetter (Dẫn dắt)", icon: "🔮" },
+        { hours: 300, name: "Tier 6: Broadcaster (Phát thanh viên)", icon: "⚔️" },
+        { hours: 600, name: "Tier 7: Master Broadcaster", icon: "👑" },
+        { hours: 1200, name: "Tier 8: Grandmaster", icon: "🪐" },
+        { hours: 2500, name: "Tier 9: Legendary Streamer", icon: "🌌" },
+        { hours: 5000, name: "Tier 10: Mythic Broadcaster (Cấp Tối Đa)", icon: "🌟" }
+    ];
+
+    const inputHours = document.getElementById("inputHours");
+    const speedSelect = document.getElementById("speedSelect");
+    const currTierTxt = document.getElementById("currTierTxt");
+    const nextTierTxt = document.getElementById("nextTierTxt");
+    const remainingHoursTxt = document.getElementById("remainingHoursTxt");
+    const etaTxt = document.getElementById("etaTxt");
+    const progressBar = document.getElementById("progressBar");
+    const pctTxt = document.getElementById("pctTxt");
+    const targetTxt = document.getElementById("targetTxt");
+
+    function calculate() {
+        const h = parseFloat(inputHours.value) || 0;
+        const speed = parseFloat(speedSelect.value) || 24;
+
+        let currTier = "⚪ Chưa có huy hiệu (< 1 giờ)";
+        let nextM = MILESTONES[0];
+
+        for (let i = 0; i < MILESTONES.length; i++) {
+            if (h >= MILESTONES[i].hours) {
+                currTier = `${MILESTONES[i].icon} ${MILESTONES[i].name}`;
+            } else {
+                nextM = MILESTONES[i];
+                break;
+            }
+        }
+
+        if (h >= 5000) {
+            nextM = { hours: 5000, name: "Đã đạt cấp tối đa!", icon: "🌟" };
+        }
+
+        const remaining = Math.max(0, nextM.hours - h);
+        const days = (remaining / speed);
+
+        let etaStr = "";
+        if (remaining <= 0) {
+            etaStr = "Đã hoàn thành!";
+        } else if (days < 1) {
+            etaStr = `Khoảng ${remaining.toFixed(1)} giờ nữa (${(remaining * 60).toFixed(0)} phút)`;
+        } else {
+            etaStr = `Khoảng ${days.toFixed(1)} ngày nữa (${remaining.toFixed(0)} giờ)`;
+        }
+
+        currTierTxt.innerText = currTier;
+        nextTierTxt.innerText = `${nextM.icon} ${nextM.name} (${nextM.hours}h)`;
+        remainingHoursTxt.innerText = `${remaining.toFixed(2)} giờ`;
+        etaTxt.innerText = etaStr;
+
+        const pct = Math.min(100, Math.max(0, (h / nextM.hours) * 100));
+        progressBar.style.width = `${pct}%`;
+        pctTxt.innerText = `${pct.toFixed(1)}%`;
+        targetTxt.innerText = `Mục tiêu: ${nextM.hours}h`;
+    }
+
+    inputHours.addEventListener("input", calculate);
+    speedSelect.addEventListener("change", calculate);
+    calculate();
+
+    function copyViewerCode() {
+        const code = document.getElementById("viewerCodeText").innerText;
+        navigator.clipboard.writeText(code).then(() => {
+            const btn = document.querySelector(".btn-copy");
+            btn.innerText = "Đã sao chép ✔";
+            setTimeout(() => { btn.innerText = "Sao Chép"; }, 2000);
+        });
+    }
+</script>
+
+</body>
+</html>

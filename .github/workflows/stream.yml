@@ -1,0 +1,45 @@
+name: Discord Stream Farmer 24-7
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Tự động kích hoạt lại mỗi 5 tiếng
+    - cron: '0 */5 * * *'
+
+jobs:
+  farm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Lấy mã nguồn
+        uses: actions/checkout@v3
+
+      - name: Cài đặt Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+
+      - name: Cài đặt thư viện
+        run: pip install websockets requests
+
+      - name: Chạy Stream Farmer ngầm
+        env:
+          STREAMER_TOKEN: ${{ secrets.STREAMER_TOKEN }}
+          VIEWER_TOKEN: ${{ secrets.VIEWER_TOKEN }}
+          GUILD_ID: ${{ secrets.GUILD_ID }}
+          CHANNEL_ID: ${{ secrets.CHANNEL_ID }}
+        run: |
+          python -u - << 'EOF'
+          import os, time, asyncio, sys
+          sys.path.append('src')
+          import headless_streamer
+
+          s_tok = os.getenv("STREAMER_TOKEN", "").strip()
+          v_tok = os.getenv("VIEWER_TOKEN", "").strip()
+          g_id = os.getenv("GUILD_ID", "").strip()
+          c_id = os.getenv("CHANNEL_ID", "").strip()
+
+          def log_cb(msg):
+              print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
+
+          asyncio.run(headless_streamer.run_dual_headless_session(s_tok, v_tok, g_id, c_id, log_cb))
+          EOF

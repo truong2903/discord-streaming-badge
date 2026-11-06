@@ -1,0 +1,5 @@
+# Discord Streaming Badge Farmer
+# Chế độ cửa sổ giả lập 0% CPU (Khuyên dùng) chạy ngay lập tức bằng Python tiêu chuẩn.
+# Các thư viện dưới đây hỗ trợ thêm cho chế độ Headless 24/7 (VPS):
+requests>=2.31.0
+websockets>=12.0

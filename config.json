@@ -1,0 +1,23 @@
+{
+  "total_farmed_seconds": 2124,
+  "manual_offset_hours": 3.0,
+  "sessions": [
+    {
+      "timestamp": "2026-11-07 00:29:25",
+      "duration_seconds": 1218,
+      "duration_formatted": "0:20:18",
+      "hours": 0.339
+    },
+    {
+      "timestamp": "2026-11-07 00:49:43",
+      "duration_seconds": 906,
+      "duration_formatted": "0:15:06",
+      "hours": 0.252
+    }
+  ],
+  "last_updated": "2026-11-07 00:49:43",
+  "settings": {
+    "stream_title": "Discord Stream Target - 0% CPU",
+    "sound_alert_on_milestone": true
+  }
+}
