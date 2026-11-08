@@ -3,12 +3,18 @@ name: Discord Stream Farmer 24-7
 on:
   workflow_dispatch:
   schedule:
-    # Tự động kích hoạt lại mỗi 5 tiếng
+    # Lịch trình dự phòng kích hoạt lại nếu luồng bị ngắt
     - cron: '0 */5 * * *'
+
+permissions:
+  actions: write
+  contents: read
 
 jobs:
   farm:
     runs-on: ubuntu-latest
+    timeout-minutes: 360
+
     steps:
       - name: Lấy mã nguồn
         uses: actions/checkout@v3
@@ -21,7 +27,7 @@ jobs:
       - name: Cài đặt thư viện
         run: pip install websockets requests
 
-      - name: Chạy Stream Farmer ngầm
+      - name: Chạy Stream Farmer ngầm (5h 45m)
         env:
           STREAMER_TOKEN: ${{ secrets.STREAMER_TOKEN }}
           VIEWER_TOKEN: ${{ secrets.VIEWER_TOKEN }}
@@ -41,5 +47,24 @@ jobs:
           def log_cb(msg):
               print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
-          asyncio.run(headless_streamer.run_dual_headless_session(s_tok, v_tok, g_id, c_id, log_cb))
+          # Chạy tối đa 5 tiếng 45 phút (20700 giây) rồi thoát êm đẹp để bàn giao phiên mới
+          MAX_DURATION = 20700
+
+          print("=" * 60)
+          print(f"🚀 PHIÊN DISCORD STREAM ĐANG CHẠY TRONG {MAX_DURATION // 3600}H {(MAX_DURATION % 3600) // 60}M...")
+          print("=" * 60)
+
+          asyncio.run(headless_streamer.run_dual_headless_session(
+              s_tok, v_tok, g_id, c_id, log_cb, max_duration=MAX_DURATION
+          ))
+
+          print("✔ Đã hoàn thành phiên chạy êm đẹp. Sẵn sàng khởi động phiên mới nối tiếp!")
           EOF
+
+      - name: Tự động khởi động phiên mới nối tiếp (Treo vĩnh viễn 24/7)
+        if: success()
+        run: |
+          echo "🔄 Đang tự động kích hoạt phiên chạy tiếp theo trên GitHub Actions..."
+          gh workflow run "Discord Stream Farmer 24-7" --ref main || true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

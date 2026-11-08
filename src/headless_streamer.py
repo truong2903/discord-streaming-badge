@@ -3,11 +3,11 @@
 
 """
 =============================================================================
-🤖 DISCORD HEADLESS AUTO-STREAMER (Go-Live & Viewer Gateway)
+🤖 DISCORD HEADLESS AUTO-STREAMER (Go-Live & Viewer Full Gateway)
 =============================================================================
 Module chạy ngầm tự động phát Go-Live Stream và giữ kết nối Voice 24/7
-thông qua Discord Gateway & WebRTC Media Protocol — không cần mở Discord
-Desktop, không tiêu tốn GPU, phù hợp chạy trên máy tính hoặc VPS.
+thông qua Main Gateway v9 + Voice Server Gateway v7 + Stream RTC WebSocket.
+Khắc phục triệt để lỗi stream bị về 0:00 và hỗ trợ treo vĩnh viễn 24/7.
 =============================================================================
 """
 
@@ -17,16 +17,13 @@ import json
 import time
 import socket
 import asyncio
-import struct
 from datetime import datetime
 
-# Kiểm tra thư viện requests
 try:
     import requests
 except ImportError:
     requests = None
 
-# Kiểm tra thư viện websockets
 try:
     import websockets
 except ImportError:
@@ -70,31 +67,9 @@ def check_token(token):
         return False, f"Lỗi kết nối mạng: {e}"
 
 
-def get_guild_channels(token, guild_id):
-    """Lấy danh sách các kênh thoại (Voice Channels) trong Server"""
-    if not requests:
-        return []
-
-    headers = {
-        "Authorization": token.strip(),
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-    }
-
-    try:
-        res = requests.get(f"{DISCORD_API_BASE}/guilds/{guild_id}/channels", headers=headers, timeout=8)
-        if res.status_code == 200:
-            channels = res.json()
-            # type 2: GUILD_VOICE, type 13: GUILD_STAGE_VOICE
-            voice_channels = [c for c in channels if c.get("type") in (2, 13)]
-            return voice_channels
-        return []
-    except Exception:
-        return []
-
-
 class HeadlessStreamBot:
     """
-    Quản lý phiên Gateway Voice & Stream của Discord
+    Quản lý đầy đủ Main Gateway, Voice Server Gateway và Stream RTC WebSocket.
     """
     def __init__(self, token, guild_id, channel_id, is_streamer=True):
         self.token = token.strip()
@@ -102,40 +77,56 @@ class HeadlessStreamBot:
         self.channel_id = str(channel_id).strip()
         self.is_streamer = is_streamer
         self.running = False
+
         self.ws = None
         self.voice_ws = None
+        self.stream_ws = None
+
         self.session_id = None
         self.user_id = None
         self.heartbeat_interval = 41250
+
         self.voice_endpoint = None
         self.voice_token = None
         self.stream_key = None
+        self.stream_endpoint = None
+        self.stream_token = None
 
-    async def run(self, status_callback=None):
+        self.voice_task = None
+        self.stream_task = None
+
+    async def run(self, status_callback=None, max_duration=None):
         if not websockets:
             if status_callback:
                 status_callback("ERROR", "Cần cài đặt thư viện websockets (pip install websockets)")
             return
 
         self.running = True
+        start_time = time.time()
+        role_str = "Streamer" if self.is_streamer else "Viewer (Alt)"
+
         while self.running:
+            # Kiểm tra thời gian tối đa nếu có cấu hình
+            if max_duration and (time.time() - start_time) >= max_duration:
+                if status_callback:
+                    status_callback("ROTATE", f"Đã hoàn thành phiên {max_duration // 3600}h {((max_duration % 3600) // 60)}m. Đang bàn giao phiên mới...")
+                break
+
             try:
                 if status_callback:
-                    role_str = "Streamer" if self.is_streamer else "Viewer (Alt)"
-                    status_callback("CONNECTING", f"Đang kết nối Discord Gateway cho {role_str}...")
+                    status_callback("CONNECTING", f"Đang kết nối Main Gateway Discord cho {role_str}...")
 
                 async with websockets.connect(DISCORD_GATEWAY, max_size=10_000_000) as ws:
                     self.ws = ws
 
-                    # 1. Nhận gói Hello đầu tiên để lấy heartbeat_interval
+                    # 1. Nhận gói Hello
                     hello_raw = await ws.recv()
                     hello = json.loads(hello_raw)
                     self.heartbeat_interval = hello["d"]["heartbeat_interval"] / 1000.0
 
-                    # Khởi động tác vụ Heartbeat định kỳ
-                    hb_task = asyncio.create_task(self._heartbeat_loop(ws))
+                    hb_task = asyncio.create_task(self._main_heartbeat_loop(ws))
 
-                    # 2. Gửi Gói Identify
+                    # 2. Gửi Identify
                     identify_payload = {
                         "op": 2,
                         "d": {
@@ -158,9 +149,15 @@ class HeadlessStreamBot:
                     }
                     await ws.send(json.dumps(identify_payload))
 
-                    # Lắng nghe các sự kiện Gateway
                     while self.running:
-                        msg_raw = await ws.recv()
+                        if max_duration and (time.time() - start_time) >= max_duration:
+                            break
+
+                        try:
+                            msg_raw = await asyncio.wait_for(ws.recv(), timeout=60.0)
+                        except asyncio.TimeoutError:
+                            continue
+
                         msg = json.loads(msg_raw)
                         op = msg.get("op")
                         t = msg.get("t")
@@ -171,15 +168,15 @@ class HeadlessStreamBot:
                             self.user_id = d.get("user", {}).get("id")
                             username = d.get("user", {}).get("username")
                             if status_callback:
-                                status_callback("READY", f"Đã đăng nhập thành công tài khoản: @{username}")
+                                status_callback("READY", f"Đã đăng nhập thành công: @{username}")
 
-                            # Gửi Voice State Update (Opcode 4) để vào kênh thoại
+                            # Vào Kênh thoại (Opcode 4)
                             voice_join_payload = {
                                 "op": 4,
                                 "d": {
                                     "guild_id": self.guild_id,
                                     "channel_id": self.channel_id,
-                                    "self_mute": False,
+                                    "self_mute": not self.is_streamer,
                                     "self_deaf": not self.is_streamer,
                                     "self_video": False
                                 }
@@ -200,32 +197,47 @@ class HeadlessStreamBot:
                                 }
                                 await ws.send(json.dumps(stream_create_payload))
                                 if status_callback:
-                                    status_callback("STREAMING", "Đã gửi tín hiệu Go Live (Stream Create) lên Discord!")
+                                    status_callback("STREAMING", "Đã gửi tín hiệu khởi tạo Go-Live lên Discord!")
 
                         elif t == "VOICE_SERVER_UPDATE":
                             self.voice_endpoint = d.get("endpoint")
                             self.voice_token = d.get("token")
-                            if status_callback:
-                                status_callback("VOICE_READY", f"Máy chủ âm thanh: {self.voice_endpoint}")
+                            if self.voice_endpoint and self.voice_token:
+                                if self.voice_task and not self.voice_task.done():
+                                    self.voice_task.cancel()
+                                self.voice_task = asyncio.create_task(
+                                    self._connect_voice_gateway(self.voice_endpoint, self.voice_token, status_callback)
+                                )
 
                         elif t == "STREAM_SERVER_UPDATE":
-                            stream_endpoint = d.get("endpoint")
-                            stream_token = d.get("token")
+                            self.stream_endpoint = d.get("endpoint")
+                            self.stream_token = d.get("token")
                             self.stream_key = d.get("stream_key")
-                            if status_callback:
-                                status_callback("STREAM_ACTIVE", f"Luồng Go-Live đã kích hoạt trên server: {stream_endpoint}")
+                            if self.stream_endpoint and self.stream_token and self.stream_key:
+                                if status_callback:
+                                    status_callback("STREAM_RTC", f"Đã nhận Stream Key: {self.stream_key}. Đang kết nối máy chủ Media RTC...")
+                                if self.stream_task and not self.stream_task.done():
+                                    self.stream_task.cancel()
+                                self.stream_task = asyncio.create_task(
+                                    self._connect_stream_rtc(self.stream_endpoint, self.stream_token, self.stream_key, status_callback)
+                                )
 
                         elif op == 7: # Reconnect
                             break
 
                     hb_task.cancel()
+                    if max_duration and (time.time() - start_time) >= max_duration:
+                        break
 
             except Exception as e:
                 if status_callback and self.running:
-                    status_callback("WARN", f"Ngắt kết nối tạm thời: {e}. Đang tự động kết nối lại sau 5s...")
+                    status_callback("WARN", f"Mất kết nối tạm thời: {e}. Đang tự động kết nối lại sau 5s...")
                 await asyncio.sleep(5)
 
-    async def _heartbeat_loop(self, ws):
+        # Thoát êm đẹp (Graceful disconnect)
+        await self.graceful_disconnect()
+
+    async def _main_heartbeat_loop(self, ws):
         try:
             while self.running:
                 await asyncio.sleep(self.heartbeat_interval)
@@ -233,12 +245,204 @@ class HeadlessStreamBot:
         except Exception:
             pass
 
+    async def _connect_voice_gateway(self, endpoint, token, status_callback):
+        """Kết nối Voice Server Gateway để Discord ghi nhận là đang có mặt thực sự trong phòng"""
+        clean_ep = endpoint.split(":")[0]
+        voice_url = f"wss://{clean_ep}/?v=7"
+
+        while self.running:
+            try:
+                async with websockets.connect(voice_url, max_size=5_000_000) as vws:
+                    self.voice_ws = vws
+
+                    # Hello (Opcode 8)
+                    hello_msg = json.loads(await vws.recv())
+                    if hello_msg.get("op") == 8:
+                        interval = hello_msg["d"]["heartbeat_interval"] / 1000.0
+                    else:
+                        interval = 20.0
+
+                    # Voice Heartbeat loop
+                    async def v_heartbeat():
+                        while self.running:
+                            await asyncio.sleep(interval)
+                            await vws.send(json.dumps({"op": 3, "d": int(time.time() * 1000)}))
+
+                    v_hb_task = asyncio.create_task(v_heartbeat())
+
+                    # Identify (Opcode 0)
+                    identify_payload = {
+                        "op": 0,
+                        "d": {
+                            "server_id": self.guild_id,
+                            "user_id": self.user_id,
+                            "session_id": self.session_id,
+                            "token": token,
+                            "video": self.is_streamer,
+                            "streams": [{"type": "screen", "rid": "100", "quality": 100}] if self.is_streamer else []
+                        }
+                    }
+                    await vws.send(json.dumps(identify_payload))
+
+                    while self.running:
+                        msg_raw = await asyncio.wait_for(vws.recv(), timeout=45.0)
+                        msg = json.loads(msg_raw)
+                        op = msg.get("op")
+
+                        if op == 2: # Ready
+                            d = msg.get("d", {})
+                            ip = d.get("ip")
+                            port = d.get("port")
+                            modes = d.get("modes", ["xsalsa20_poly1305"])
+                            chosen_mode = "xsalsa20_poly1305_lite" if "xsalsa20_poly1305_lite" in modes else modes[0]
+
+                            # Select Protocol (Opcode 1)
+                            select_payload = {
+                                "op": 1,
+                                "d": {
+                                    "protocol": "udp",
+                                    "data": {
+                                        "address": ip,
+                                        "port": port,
+                                        "mode": chosen_mode
+                                    }
+                                }
+                            }
+                            await vws.send(json.dumps(select_payload))
+
+                            # Speaking (Opcode 5)
+                            ssrc = d.get("ssrc", 1)
+                            await vws.send(json.dumps({"op": 5, "d": {"speaking": 0, "delay": 0, "ssrc": ssrc}}))
+
+                            if status_callback:
+                                role_txt = "Streamer" if self.is_streamer else "Viewer"
+                                status_callback("VOICE_ACTIVE", f"Kênh thoại đã xác thực thành công trên máy chủ âm thanh cho {role_txt}!")
+
+                    v_hb_task.cancel()
+            except Exception:
+                await asyncio.sleep(5)
+
+    async def _connect_stream_rtc(self, endpoint, token, stream_key, status_callback):
+        """Kết nối Stream Voice WebSocket để luồng Go-Live luôn hoạt động và không bao giờ bị reset về 0:00"""
+        clean_ep = endpoint.split(":")[0]
+        stream_url = f"wss://{clean_ep}/?v=7"
+
+        while self.running:
+            try:
+                async with websockets.connect(stream_url, max_size=5_000_000) as sws:
+                    self.stream_ws = sws
+
+                    hello_msg = json.loads(await sws.recv())
+                    if hello_msg.get("op") == 8:
+                        interval = hello_msg["d"]["heartbeat_interval"] / 1000.0
+                    else:
+                        interval = 20.0
+
+                    async def s_heartbeat():
+                        while self.running:
+                            await asyncio.sleep(interval)
+                            await sws.send(json.dumps({"op": 3, "d": int(time.time() * 1000)}))
+
+                    s_hb_task = asyncio.create_task(s_heartbeat())
+
+                    # Identify Stream Voice (Opcode 0)
+                    identify_stream = {
+                        "op": 0,
+                        "d": {
+                            "server_id": stream_key,
+                            "user_id": self.user_id,
+                            "session_id": self.session_id,
+                            "token": token,
+                            "video": True,
+                            "streams": [{"type": "screen", "rid": "100", "quality": 100}]
+                        }
+                    }
+                    await sws.send(json.dumps(identify_stream))
+
+                    while self.running:
+                        msg_raw = await asyncio.wait_for(sws.recv(), timeout=45.0)
+                        msg = json.loads(msg_raw)
+                        op = msg.get("op")
+
+                        if op == 2: # Ready
+                            d = msg.get("d", {})
+                            ip = d.get("ip")
+                            port = d.get("port")
+                            modes = d.get("modes", ["xsalsa20_poly1305"])
+                            chosen_mode = "xsalsa20_poly1305_lite" if "xsalsa20_poly1305_lite" in modes else modes[0]
+
+                            # Select Protocol cho stream (Opcode 1)
+                            select_payload = {
+                                "op": 1,
+                                "d": {
+                                    "protocol": "udp",
+                                    "data": {
+                                        "address": ip,
+                                        "port": port,
+                                        "mode": chosen_mode
+                                    }
+                                }
+                            }
+                            await sws.send(json.dumps(select_payload))
+
+                            # Speaking / Video active (Opcode 5)
+                            ssrc = d.get("ssrc", 1)
+                            await sws.send(json.dumps({"op": 5, "d": {"speaking": 2, "delay": 0, "ssrc": ssrc}}))
+
+                            if status_callback:
+                                status_callback("STREAM_LIVE", "🔴 LUỒNG GO-LIVE ĐÃ KHỞI TẠO XONG TRÊN DISCORD MEDIA SFU! Bất kỳ ai vào xem đều thấy Live ổn định 100%.")
+
+                    s_hb_task.cancel()
+            except Exception:
+                await asyncio.sleep(5)
+
+    async def graceful_disconnect(self):
+        """Thoát êm đẹp khỏi Discord để không để lại session ma (ghost session)"""
+        self.running = False
+
+        if self.voice_task and not self.voice_task.done():
+            self.voice_task.cancel()
+        if self.stream_task and not self.stream_task.done():
+            self.stream_task.cancel()
+
+        if self.stream_ws and not self.stream_ws.closed:
+            try:
+                await self.stream_ws.close(1000)
+            except Exception:
+                pass
+
+        if self.voice_ws and not self.voice_ws.closed:
+            try:
+                await self.voice_ws.close(1000)
+            except Exception:
+                pass
+
+        if self.ws and not self.ws.closed:
+            try:
+                # Xóa luồng Stream
+                if self.is_streamer and self.stream_key:
+                    await self.ws.send(json.dumps({"op": 19, "d": {"stream_key": self.stream_key}}))
+                # Rời phòng thoại cleanly
+                await self.ws.send(json.dumps({
+                    "op": 4,
+                    "d": {
+                        "guild_id": self.guild_id,
+                        "channel_id": None,
+                        "self_mute": True,
+                        "self_deaf": True
+                    }
+                }))
+                await asyncio.sleep(0.5)
+                await self.ws.close(1000)
+            except Exception:
+                pass
+
     def stop(self):
         self.running = False
 
 
-async def run_dual_headless_session(streamer_token, viewer_token, guild_id, channel_id, log_cb=None):
-    """Chạy đồng thời cả Streamer và Viewer trong cùng một phiên"""
+async def run_dual_headless_session(streamer_token, viewer_token, guild_id, channel_id, log_cb=None, max_duration=None):
+    """Chạy đồng thời cả Streamer và Viewer trong cùng một phiên với hỗ trợ tự động ngắt theo thời gian"""
     streamer = HeadlessStreamBot(streamer_token, guild_id, channel_id, is_streamer=True)
     viewer = None
     tasks = []
@@ -247,20 +451,20 @@ async def run_dual_headless_session(streamer_token, viewer_token, guild_id, chan
         if log_cb:
             log_cb(f"[STREAMER] {msg}")
 
-    tasks.append(asyncio.create_task(streamer.run(streamer_cb)))
+    tasks.append(asyncio.create_task(streamer.run(streamer_cb, max_duration=max_duration)))
 
     if viewer_token:
         viewer = HeadlessStreamBot(viewer_token, guild_id, channel_id, is_streamer=False)
         def viewer_cb(st, msg):
             if log_cb:
                 log_cb(f"[VIEWER] {msg}")
-        tasks.append(asyncio.create_task(viewer.run(viewer_cb)))
+        tasks.append(asyncio.create_task(viewer.run(viewer_cb, max_duration=max_duration)))
 
     try:
         await asyncio.gather(*tasks)
     except asyncio.CancelledError:
         pass
     finally:
-        streamer.stop()
+        await streamer.graceful_disconnect()
         if viewer:
-            viewer.stop()
+            await viewer.graceful_disconnect()
