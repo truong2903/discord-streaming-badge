@@ -295,12 +295,15 @@ class VoiceMediaClient:
         self.protocol_selected = False
         self.dave_protocol_version = 0
         self.dave_session = None
-        self.recognized_user_ids = set()
+        self.recognized_user_ids = {int(self.user_id)} if self.user_id.isdigit() else set()
 
         self.hb_task = None
         self.media_task = None
         self.close_code = None
         self.close_reason = ""
+        self.manually_closed = False
+        self._last_external_sender = None
+        self._last_dave_reset_ts = 0.0
 
     def _log(self, code: str, msg: str):
         if self.status_callback:
@@ -324,13 +327,21 @@ class VoiceMediaClient:
                 int(self.user_id),
                 int(self.dave_channel_id),
             )
+        if self._last_external_sender is not None:
+            try:
+                self.dave_session.set_external_sender(self._last_external_sender)
+            except Exception:
+                pass
         return self.dave_session
 
     async def _send_dave_key_package(self, ws):
         if not self.dave_session or not _is_ws_open(ws):
             return
-        key_pkg = self.dave_session.get_serialized_key_package()
-        await ws.send(bytes([26]) + key_pkg)
+        try:
+            key_pkg = self.dave_session.get_serialized_key_package()
+            await ws.send(bytes([26]) + key_pkg)
+        except Exception:
+            pass
 
     async def _handle_binary_dave(self, ws, raw: bytes):
         if len(raw) < 3:
@@ -345,7 +356,11 @@ class VoiceMediaClient:
 
         if op == 25:
             # DAVE_MLS_EXTERNAL_SENDER_PACKAGE
-            self.dave_session.set_external_sender(payload)
+            self._last_external_sender = payload
+            try:
+                self.dave_session.set_external_sender(payload)
+            except Exception:
+                pass
             return
 
         if op == 27:
@@ -360,14 +375,20 @@ class VoiceMediaClient:
                 else davey.ProposalsOperationType.append
             )
             expected = list(self.recognized_user_ids) if self.recognized_user_ids else None
+            commit_welcome = None
             try:
                 commit_welcome = self.dave_session.process_proposals(op_type, proposals, expected)
             except Exception:
-                # Thử lại không giới hạn expected_user_ids nếu danh sách chưa đồng bộ kịp
-                commit_welcome = self.dave_session.process_proposals(op_type, proposals, None)
+                try:
+                    commit_welcome = self.dave_session.process_proposals(op_type, proposals, None)
+                except Exception:
+                    return
             if commit_welcome is not None:
-                msg = bytes([28]) + commit_welcome.commit + (commit_welcome.welcome or b"")
-                await ws.send(msg)
+                try:
+                    msg = bytes([28]) + commit_welcome.commit + (commit_welcome.welcome or b"")
+                    await ws.send(msg)
+                except Exception:
+                    pass
             return
 
         if op == 29:
@@ -380,11 +401,23 @@ class VoiceMediaClient:
                 prepared = self.dave_session.process_commit(commit)
                 if prepared:
                     self.dave_session.prepare_transition(transition_id, self.dave_protocol_version)
-                if transition_id != 0:
+                    if transition_id == 0:
+                        self.dave_session.execute_transition(0)
+                    else:
+                        await ws.send(json.dumps({"op": 23, "d": {"transition_id": transition_id}}))
+                elif transition_id != 0:
                     await ws.send(json.dumps({"op": 23, "d": {"transition_id": transition_id}}))
-            except Exception:
-                await ws.send(json.dumps({"op": 31, "d": {"transition_id": transition_id}}))
-                await self._send_dave_key_package(ws)
+            except Exception as e:
+                self._log("DAVE_WARN", f"DAVE Op {op} error: {e}")
+                now = time.time()
+                if now - self._last_dave_reset_ts >= 5.0:
+                    self._last_dave_reset_ts = now
+                    try:
+                        await ws.send(json.dumps({"op": 31, "d": {"transition_id": transition_id}}))
+                        self._init_dave_session(self.dave_protocol_version)
+                        await self._send_dave_key_package(ws)
+                    except Exception:
+                        pass
             return
 
         if op == 30:
@@ -400,11 +433,21 @@ class VoiceMediaClient:
                 except Exception:
                     self.dave_session.process_welcome(welcome, None)
                 self.dave_session.prepare_transition(transition_id, self.dave_protocol_version)
-                if transition_id != 0:
+                if transition_id == 0:
+                    self.dave_session.execute_transition(0)
+                else:
                     await ws.send(json.dumps({"op": 23, "d": {"transition_id": transition_id}}))
-            except Exception:
-                await ws.send(json.dumps({"op": 31, "d": {"transition_id": transition_id}}))
-                await self._send_dave_key_package(ws)
+            except Exception as e:
+                self._log("DAVE_WARN", f"DAVE Op {op} error: {e}")
+                now = time.time()
+                if now - self._last_dave_reset_ts >= 5.0:
+                    self._last_dave_reset_ts = now
+                    try:
+                        await ws.send(json.dumps({"op": 31, "d": {"transition_id": transition_id}}))
+                        self._init_dave_session(self.dave_protocol_version)
+                        await self._send_dave_key_package(ws)
+                    except Exception:
+                        pass
             return
 
     async def _media_udp_loop(self):
@@ -758,7 +801,12 @@ class VoiceMediaClient:
                         proto_ver = int(d.get("protocol_version", 0))
                         self.dave_protocol_version = proto_ver
                         if self.dave_session:
-                            self.dave_session.prepare_transition(transition_id, proto_ver)
+                            try:
+                                self.dave_session.prepare_transition(transition_id, proto_ver)
+                                if transition_id == 0:
+                                    self.dave_session.execute_transition(0)
+                            except Exception:
+                                pass
                         if transition_id != 0:
                             await ws.send(
                                 json.dumps({"op": 23, "d": {"transition_id": transition_id}})
@@ -768,15 +816,21 @@ class VoiceMediaClient:
                         # DAVE_EXECUTE_TRANSITION
                         transition_id = int(d.get("transition_id", 0))
                         if self.dave_session:
-                            self.dave_session.execute_transition(transition_id)
+                            try:
+                                self.dave_session.execute_transition(transition_id)
+                            except Exception:
+                                pass
 
                     elif op == 24:
                         # DAVE_PREPARE_EPOCH
                         epoch = int(d.get("epoch", 0))
                         proto_ver = int(d.get("protocol_version", 1))
                         if epoch == 1 and davey is not None:
-                            self._init_dave_session(proto_ver)
-                            await self._send_dave_key_package(ws)
+                            try:
+                                self._init_dave_session(proto_ver)
+                                await self._send_dave_key_package(ws)
+                            except Exception:
+                                pass
 
         except websockets.exceptions.ConnectionClosed as e:
             self.close_code = e.code
@@ -792,11 +846,13 @@ class VoiceMediaClient:
             if self.running:
                 self._log("VOICE_ERR", f"Lỗi Voice/Media WebSocket: {e}")
         finally:
-            await self.close()
+            await self.close(manual=False)
 
         return self.close_code, self.close_reason
 
-    async def close(self):
+    async def close(self, manual: bool = True):
+        if manual:
+            self.manually_closed = True
         self.running = False
         if self.media_task and not self.media_task.done():
             self.media_task.cancel()
@@ -862,6 +918,13 @@ class HeadlessStreamBot:
         self.stream_ping_task: Optional[asyncio.Task] = None
         self.viewer_watch_task: Optional[asyncio.Task] = None
 
+        self._active_voice_creds = None
+        self._active_stream_creds = None
+        self._voice_backoff = 5.0
+        self._stream_backoff = 5.0
+        self._last_rewatch_trigger_ts = 0.0
+        self._rewatch_lock = asyncio.Lock()
+
     def _role_tag(self) -> str:
         return "STREAMER" if self.is_streamer else "VIEWER"
 
@@ -870,30 +933,85 @@ class HeadlessStreamBot:
             status_callback(code, msg)
 
     async def _close_media_clients(self):
-        if self.voice_client:
-            await self.voice_client.close()
-            self.voice_client = None
         if self.voice_task and not self.voice_task.done():
             self.voice_task.cancel()
-            self.voice_task = None
+        self.voice_task = None
+        if self.voice_client:
+            await self.voice_client.close(manual=True)
+            self.voice_client = None
+        self._active_voice_creds = None
 
-        if self.stream_client:
-            await self.stream_client.close()
-            self.stream_client = None
         if self.stream_task and not self.stream_task.done():
             self.stream_task.cancel()
-            self.stream_task = None
+        self.stream_task = None
+        if self.stream_client:
+            await self.stream_client.close(manual=True)
+            self.stream_client = None
+        self._active_stream_creds = None
+
+    async def _ensure_viewer_watching(self, status_callback, force: bool = False):
+        async with self._rewatch_lock:
+            stream_key = self.shared_state.get("stream_key")
+            target_rtc_id = self.shared_state.get("rtc_server_id")
+            if (
+                not self.is_streamer
+                and stream_key
+                and self.running
+                and _is_ws_open(self.ws)
+            ):
+                already_on_target = bool(
+                    self.stream_client
+                    and self.stream_client.running
+                    and (not target_rtc_id or str(self.stream_client.server_id) == str(target_rtc_id))
+                )
+                if already_on_target and not force:
+                    return
+
+                if self.stream_task and not self.stream_task.done():
+                    self.stream_task.cancel()
+                self.stream_task = None
+                if self.stream_client:
+                    await self.stream_client.close(manual=True)
+                    self.stream_client = None
+                self.stream_endpoint = None
+                self.stream_token = None
+                self._active_stream_creds = None
+                await asyncio.sleep(1.0)
+
+                if not self.running or not _is_ws_open(self.ws):
+                    return
+                self.stream_key = stream_key
+                try:
+                    await self.ws.send(json.dumps({"op": 20, "d": {"stream_key": stream_key}}))
+                    self._emit(
+                        status_callback,
+                        "STREAM_WATCH",
+                        f"👁️ Đã gửi Op 20 STREAM_WATCH để vào xem stream: {stream_key}",
+                    )
+                except Exception:
+                    pass
 
     async def _maybe_start_voice_client(self, status_callback):
         if not (self.voice_endpoint and self.voice_token and self.voice_session_id and self.user_id):
             return
 
-        if self.voice_client:
-            await self.voice_client.close()
+        creds = (self.voice_endpoint, self.voice_token, self.voice_session_id)
+        if creds == self._active_voice_creds and self.voice_client and self.voice_client.running:
+            return
+
         if self.voice_task and not self.voice_task.done():
             self.voice_task.cancel()
+        if self.voice_client:
+            await self.voice_client.close(manual=True)
 
-        self.voice_client = VoiceMediaClient(
+        self._active_voice_creds = creds
+
+        def _on_voice_ready():
+            self._voice_backoff = 5.0
+            if not self.is_streamer and self.shared_state.get("stream_key"):
+                asyncio.create_task(self._ensure_viewer_watching(status_callback))
+
+        client = VoiceMediaClient(
             label=f"{self._role_tag()}-VOICE",
             endpoint=self.voice_endpoint,
             server_id=self.guild_id,
@@ -904,18 +1022,27 @@ class HeadlessStreamBot:
             is_stream_rtc=False,
             is_streamer=self.is_streamer,
             status_callback=status_callback,
+            on_stream_ready=_on_voice_ready,
             gateway_url_override=self.voice_gateway_url_override,
         )
+        self.voice_client = client
 
         async def _runner():
-            code, _reason = await self.voice_client.run()
-            if self.running and code in (4006, 4009, 4015, 1006, None) and _is_ws_open(self.ws):
+            code, _reason = await client.run()
+            if client.manually_closed or not self.running:
+                return
+            if code in (4006, 4009, 4014, 4015, 4021, 1006, None) and _is_ws_open(self.ws):
+                delay = 30.0 if code == 4021 else self._voice_backoff
+                self._voice_backoff = min(30.0, self._voice_backoff * 2)
+                self.voice_token = None
+                self.voice_endpoint = None
+                self._active_voice_creds = None
                 self._emit(
                     status_callback,
                     "VOICE_REFRESH",
-                    f"Session Voice cần làm mới (code={code}). Đang xin lại Voice Server từ Discord...",
+                    f"Session Voice cần làm mới (code={code}). Đợi {int(delay)}s rồi xin lại Voice Server...",
                 )
-                await asyncio.sleep(3.0)
+                await asyncio.sleep(delay)
                 if self.running and _is_ws_open(self.ws):
                     await self.ws.send(
                         json.dumps(
@@ -944,16 +1071,23 @@ class HeadlessStreamBot:
         ):
             return
 
-        if self.stream_client:
-            await self.stream_client.close()
+        creds = (self.stream_endpoint, self.stream_token, self.rtc_server_id, self.voice_session_id)
+        if creds == self._active_stream_creds and self.stream_client and self.stream_client.running:
+            return
+
         if self.stream_task and not self.stream_task.done():
             self.stream_task.cancel()
+        if self.stream_client:
+            await self.stream_client.close(manual=True)
+
+        self._active_stream_creds = creds
 
         def _on_ready():
+            self._stream_backoff = 5.0
             if self.is_streamer and self.stream_key and _is_ws_open(self.ws):
                 asyncio.create_task(self._send_unpause(status_callback))
 
-        self.stream_client = VoiceMediaClient(
+        client = VoiceMediaClient(
             label=f"{self._role_tag()}-STREAM",
             endpoint=self.stream_endpoint,
             server_id=self.rtc_server_id,
@@ -967,16 +1101,24 @@ class HeadlessStreamBot:
             on_stream_ready=_on_ready,
             gateway_url_override=self.voice_gateway_url_override,
         )
+        self.stream_client = client
 
         async def _runner():
-            code, _reason = await self.stream_client.run()
-            if self.running and code in (4006, 4009, 4015, 1006, None) and _is_ws_open(self.ws):
+            code, _reason = await client.run()
+            if client.manually_closed or not self.running:
+                return
+            if code in (4006, 4009, 4014, 4015, 4021, 1006, None) and _is_ws_open(self.ws):
+                delay = 30.0 if code == 4021 else self._stream_backoff
+                self._stream_backoff = min(30.0, self._stream_backoff * 2)
+                self.stream_token = None
+                self.stream_endpoint = None
+                self._active_stream_creds = None
                 self._emit(
                     status_callback,
                     "STREAM_REFRESH",
-                    f"Stream RTC cần làm mới (code={code}). Đang xin lại Stream Server...",
+                    f"Stream RTC cần làm mới (code={code}). Đợi {int(delay)}s rồi xin lại Stream Server...",
                 )
-                await asyncio.sleep(3.0)
+                await asyncio.sleep(delay)
                 if self.running and _is_ws_open(self.ws):
                     if self.is_streamer:
                         await self.ws.send(
@@ -992,7 +1134,7 @@ class HeadlessStreamBot:
                                 }
                             )
                         )
-                    elif self.stream_key:
+                    elif self.stream_key and self.voice_client and self.voice_client.running:
                         await self.ws.send(
                             json.dumps({"op": 20, "d": {"stream_key": self.stream_key}})
                         )
@@ -1036,16 +1178,8 @@ class HeadlessStreamBot:
             evt: Optional[asyncio.Event] = self.shared_state.get("stream_ready_event")
             if evt is not None:
                 await asyncio.wait_for(evt.wait(), timeout=30.0)
-            stream_key = self.shared_state.get("stream_key")
-            if stream_key and self.running and _is_ws_open(ws):
-                self.stream_key = stream_key
-                await asyncio.sleep(0.5)
-                await ws.send(json.dumps({"op": 20, "d": {"stream_key": stream_key}}))
-                self._emit(
-                    status_callback,
-                    "STREAM_WATCH",
-                    f"👁️ Đã gửi Op 20 STREAM_WATCH để vào xem stream: {stream_key}",
-                )
+            await asyncio.sleep(0.5)
+            await self._ensure_viewer_watching(status_callback)
         except asyncio.TimeoutError:
             self._emit(
                 status_callback,
@@ -1072,6 +1206,11 @@ class HeadlessStreamBot:
         stream_create_sent = False
         viewer_watch_started = False
 
+        if not self.is_streamer:
+            self.shared_state["viewer_rewatch_cb"] = lambda force=False: asyncio.create_task(
+                self._ensure_viewer_watching(status_callback, force=force)
+            )
+
         while self.running:
             if max_duration and (time.time() - start_time) >= max_duration:
                 self._emit(
@@ -1080,6 +1219,12 @@ class HeadlessStreamBot:
                     f"Đã hoàn thành phiên {max_duration // 3600}h {((max_duration % 3600) // 60)}m. Đang bàn giao phiên mới...",
                 )
                 break
+
+            if self.is_streamer:
+                self.shared_state["rtc_server_id"] = None
+                evt = self.shared_state.get("stream_ready_event")
+                if evt is not None:
+                    evt.clear()
 
             try:
                 self._emit(
@@ -1225,13 +1370,17 @@ class HeadlessStreamBot:
                                     self.rtc_server_id = str(rtc_sid)
                                     self.rtc_channel_id = str(rtc_cid)
                                     self.shared_state["stream_key"] = s_key
+                                    self.shared_state["rtc_server_id"] = self.rtc_server_id
                                     evt = self.shared_state.get("stream_ready_event")
                                     if evt is not None:
                                         evt.set()
+                                    rewatch_cb = self.shared_state.get("viewer_rewatch_cb")
+                                    if callable(rewatch_cb):
+                                        rewatch_cb(False)
                                     self._emit(
                                         status_callback,
                                         "STREAM_CREATED",
-                                        f"Đã nhận STREAM_CREATE (stream_key={s_key}, rtc_server_id={self.rtc_server_id})",
+                                        f"Đã nhận STREAM_CREATE (stream_key={s_key}, rtc_server_id={self.rtc_server_id}, rtc_channel_id={self.rtc_channel_id})",
                                     )
                                     await self._maybe_start_stream_client(status_callback)
                                 elif s_key == self.stream_key or s_key == self.shared_state.get("stream_key"):
@@ -1264,6 +1413,16 @@ class HeadlessStreamBot:
                                         "NO_VIEWERS",
                                         "⚠️ [CẢNH BÁO] Discord báo hiện chưa có người xem trong stream (viewer_ids=[]).",
                                     )
+                                    now = time.time()
+                                    rewatch_cb = self.shared_state.get("viewer_rewatch_cb")
+                                    if (now - self._last_rewatch_trigger_ts) >= 10.0 and callable(rewatch_cb):
+                                        self._last_rewatch_trigger_ts = now
+                                        self._emit(
+                                            status_callback,
+                                            "VIEWER_RESYNC",
+                                            "🔄 Đang yêu cầu Viewer tự động kết nối lại đúng máy chủ stream mới...",
+                                        )
+                                        rewatch_cb(True)
                                 if paused and _is_ws_open(ws):
                                     await self._send_unpause(status_callback)
 
@@ -1282,6 +1441,11 @@ class HeadlessStreamBot:
                         break
 
             except websockets.exceptions.ConnectionClosed as e:
+                if self.is_streamer:
+                    self.shared_state["rtc_server_id"] = None
+                    evt = self.shared_state.get("stream_ready_event")
+                    if evt is not None:
+                        evt.clear()
                 await self._close_media_clients()
                 if e.code == 4004:
                     self._emit(
@@ -1302,6 +1466,11 @@ class HeadlessStreamBot:
             except asyncio.CancelledError:
                 break
             except Exception as e:
+                if self.is_streamer:
+                    self.shared_state["rtc_server_id"] = None
+                    evt = self.shared_state.get("stream_ready_event")
+                    if evt is not None:
+                        evt.clear()
                 await self._close_media_clients()
                 if self.running:
                     self._emit(status_callback, "WARN", f"Lỗi Main Gateway: {e}. Kết nối lại sau 5s...")
@@ -1324,6 +1493,8 @@ class HeadlessStreamBot:
     async def graceful_disconnect(self):
         """Thoát êm đẹp khỏi Stream, Voice Channel và Main Gateway."""
         self.running = False
+        if not self.is_streamer:
+            self.shared_state.pop("viewer_rewatch_cb", None)
 
         for task_attr in ("hb_task", "stream_ping_task", "viewer_watch_task"):
             task = getattr(self, task_attr, None)

@@ -1,6 +1,6 @@
 {
-  "total_farmed_seconds": 2124,
-  "manual_offset_hours": 3.0,
+  "total_farmed_seconds": 4026,
+  "manual_offset_hours": 6.0,
   "sessions": [
     {
       "timestamp": "2026-11-07 00:29:25",
@@ -13,9 +13,21 @@
       "duration_seconds": 906,
       "duration_formatted": "0:15:06",
       "hours": 0.252
+    },
+    {
+      "timestamp": "2026-12-06 04:44:17",
+      "duration_seconds": 385,
+      "duration_formatted": "0:06:25",
+      "hours": 0.107
+    },
+    {
+      "timestamp": "2026-12-06 05:11:10",
+      "duration_seconds": 1517,
+      "duration_formatted": "0:25:17",
+      "hours": 0.422
     }
   ],
-  "last_updated": "2026-11-07 00:49:43",
+  "last_updated": "2026-12-06 05:11:10",
   "settings": {
     "stream_title": "Discord Stream Target - 0% CPU",
     "sound_alert_on_milestone": true
