@@ -266,13 +266,17 @@ Chế độ này kết nối trực tiếp vào Discord Gateway & Voice Media Se
 bằng Python thuần — không cần mở Discord Desktop, không cần GPU!
 """)
 
-    # Kiểm tra websockets
-    try:
-        import websockets
-    except ImportError:
-        print(f"{Colors.RED}[LỖI]{Colors.RESET} Chế độ này yêu cầu thư viện 'websockets'.")
-        print(f"Vui lòng mở Terminal và chạy lệnh sau để cài đặt:")
-        print(f"\n  {Colors.BOLD}{Colors.GREEN}pip install websockets requests{Colors.RESET}\n")
+    # Kiểm tra thư viện cần thiết cho Headless Mode (Voice v8 + DAVE E2EE)
+    missing = []
+    for mod in ("websockets", "requests", "cryptography", "nacl", "davey"):
+        try:
+            __import__(mod)
+        except ImportError:
+            missing.append(mod)
+    if missing:
+        print(f"{Colors.RED}[LỖI]{Colors.RESET} Chế độ này yêu cầu cài đặt các thư viện: {', '.join(missing)}.")
+        print("Vui lòng mở Terminal và chạy lệnh sau để cài đặt:")
+        print(f"\n  {Colors.BOLD}{Colors.GREEN}pip install -r requirements.txt{Colors.RESET}\n")
         input("Bấm Enter để quay lại...")
         return
 

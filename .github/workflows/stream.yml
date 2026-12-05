@@ -3,8 +3,12 @@ name: Discord Stream Farmer 24-7
 on:
   workflow_dispatch:
   schedule:
-    # Lịch trình dự phòng kích hoạt lại nếu luồng bị ngắt
-    - cron: '0 */5 * * *'
+    # Lịch trình dự phòng kích hoạt lại mỗi 6 tiếng nếu luồng bị ngắt bất ngờ
+    - cron: '0 */6 * * *'
+
+concurrency:
+  group: discord-stream-farmer
+  cancel-in-progress: false
 
 permissions:
   actions: write
@@ -17,15 +21,15 @@ jobs:
 
     steps:
       - name: Lấy mã nguồn
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Cài đặt Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
+          python-version: '3.11'
 
       - name: Cài đặt thư viện
-        run: pip install websockets requests
+        run: pip install -r requirements.txt
 
       - name: Chạy Stream Farmer ngầm (5h 45m)
         env:
@@ -47,6 +51,16 @@ jobs:
           def log_cb(msg):
               print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
+          def print_badges(stage_label):
+              ok, info = headless_streamer.check_token(s_tok)
+              if ok and isinstance(info, dict):
+                  badges = headless_streamer.get_user_profile_badges(s_tok, info["id"])
+                  if badges is not None:
+                      badge_ids = [b.get("id") for b in badges] if isinstance(badges, list) else badges
+                      print(f"[{stage_label}] Huy hiệu hiện tại của {info['tag']}: {badge_ids}", flush=True)
+                  else:
+                      print(f"[{stage_label}] Đã xác thực {info['tag']} (không lấy được danh sách badges).", flush=True)
+
           # Chạy tối đa 5 tiếng 45 phút (20700 giây) rồi thoát êm đẹp để bàn giao phiên mới
           MAX_DURATION = 20700
 
@@ -54,10 +68,13 @@ jobs:
           print(f"🚀 PHIÊN DISCORD STREAM ĐANG CHẠY TRONG {MAX_DURATION // 3600}H {(MAX_DURATION % 3600) // 60}M...")
           print("=" * 60)
 
+          print_badges("BẮT ĐẦU")
+
           asyncio.run(headless_streamer.run_dual_headless_session(
               s_tok, v_tok, g_id, c_id, log_cb, max_duration=MAX_DURATION
           ))
 
+          print_badges("KẾT THÚC")
           print("✔ Đã hoàn thành phiên chạy êm đẹp. Sẵn sàng khởi động phiên mới nối tiếp!")
           EOF
 
